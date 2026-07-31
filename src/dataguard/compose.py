@@ -101,9 +101,9 @@ def wait_healthy(root: Path, case_id: str, database: str, timeout: int | None = 
         )
         if ps.returncode == 0 and "healthy" in (ps.stdout or "").lower():
             # Prove SELECT 1
-            if _select_one(root, case_id, database):
+            if select_one(root, case_id, database):
                 return
-        elif _select_one(root, case_id, database):
+        elif select_one(root, case_id, database):
             return
         time.sleep(2)
     raise RuntimeError(
@@ -111,7 +111,7 @@ def wait_healthy(root: Path, case_id: str, database: str, timeout: int | None = 
     )
 
 
-def _select_one(root: Path, case_id: str, database: str) -> bool:
+def select_one(root: Path, case_id: str, database: str) -> bool:
     pw = root_password()
     cmd = compose_base(root, case_id, database) + [
         "exec",

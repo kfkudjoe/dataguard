@@ -66,7 +66,7 @@ def cmd_migrate(args: argparse.Namespace) -> int:
     database = paths_mod.case_database(case_id)
     try:
         # ensure reachable
-        if not compose_mod._select_one(root, case_id, database):
+        if not compose_mod.select_one(root, case_id, database):
             compose_mod.wait_healthy(root, case_id, database)
         applied = apply_mod.apply_migrations(root, case_id, database)
     except FileNotFoundError as e:
