@@ -4,6 +4,17 @@ All notable changes to **dataguard** are documented here.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-07-31
+
+### MVP2 — registry · index-explain · isolation-rr
+
+- Multi-case registry + `doctor` (`feature/008-case-registry-multi`)
+- Case `case-index-explain` (`feature/009-case-index-explain`)
+- Case `case-isolation-rr` (`feature/010-case-isolation-rr`)
+- FLOW.md debt: 005–007 marked done retained
+- Tags: `dataguard-mvp2` · `v0.2.0` · features 001–010 retained
+
+
 ## [0.1.0] - 2026-07-31
 
 ### MVP1 — seed/verify/destroy · roles · RI

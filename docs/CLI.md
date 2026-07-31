@@ -39,6 +39,6 @@ Console script: `dataguard` · module: `python -m dataguard`
 
 Compose project name is always `-p dg-<case-id>` (not ambient `COMPOSE_PROJECT_NAME`).
 
-## Not in MVP1
+## Not in MVP2
 
-multi-case registry · `doctor` · ops/scale profiles (later MVPs)
+ops/maintenance/scale profiles · multi-node HA claims (later MVPs)
