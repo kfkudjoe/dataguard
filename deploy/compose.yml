@@ -1,0 +1,31 @@
+# dataguard core profile — single MySQL 8.0 · loopback only
+# Project name set by CLI: docker compose -p dg-<case-id> ...
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DATAGUARD_MYSQL_ROOT_PASSWORD:-dataguard_root}
+      MYSQL_DATABASE: ${DATAGUARD_MYSQL_DATABASE:-dg_campus_loan}
+    ports:
+      - "127.0.0.1:${DATAGUARD_HOST_PORT:-13306}:3306"
+    volumes:
+      - dg_mysql_data:/var/lib/mysql
+      - ../conf/core/my.cnf:/etc/mysql/conf.d/dataguard.cnf:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "127.0.0.1",
+          "-uroot",
+          "-p${DATAGUARD_MYSQL_ROOT_PASSWORD:-dataguard_root}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 25s
+
+volumes:
+  dg_mysql_data:
