@@ -1,4 +1,4 @@
-"""dataguard CLI — list · up · migrate (MVP0)."""
+"""dataguard CLI — list · up · migrate · seed · verify · destroy (MVP1)."""
 
 from __future__ import annotations
 
@@ -18,6 +18,23 @@ def _root_from_args(args: argparse.Namespace) -> Path:
     return paths_mod.repo_root()
 
 
+def _require_case(args: argparse.Namespace) -> tuple[Path, str, str]:
+    root = _root_from_args(args)
+    case_id = args.case
+    try:
+        paths_mod.case_dir(case_id, root)
+    except FileNotFoundError as e:
+        print(f"error: {e}", file=sys.stderr)
+        raise SystemExit(4) from e
+    database = paths_mod.case_database(case_id)
+    return root, case_id, database
+
+
+def _ensure_up(root: Path, case_id: str, database: str) -> None:
+    if not compose_mod.select_one(root, case_id, database):
+        compose_mod.wait_healthy(root, case_id, database)
+
+
 def cmd_list(args: argparse.Namespace) -> int:
     root = _root_from_args(args)
     cases = paths_mod.list_case_ids(root)
@@ -30,14 +47,7 @@ def cmd_list(args: argparse.Namespace) -> int:
 
 
 def cmd_up(args: argparse.Namespace) -> int:
-    root = _root_from_args(args)
-    case_id = args.case
-    try:
-        paths_mod.case_dir(case_id, root)
-    except FileNotFoundError as e:
-        print(f"error: {e}", file=sys.stderr)
-        return 4
-    database = paths_mod.case_database(case_id)
+    root, case_id, database = _require_case(args)
     try:
         compose_mod.up(root, case_id, database)
         compose_mod.wait_healthy(root, case_id, database)
@@ -56,18 +66,9 @@ def cmd_up(args: argparse.Namespace) -> int:
 
 
 def cmd_migrate(args: argparse.Namespace) -> int:
-    root = _root_from_args(args)
-    case_id = args.case
+    root, case_id, database = _require_case(args)
     try:
-        paths_mod.case_dir(case_id, root)
-    except FileNotFoundError as e:
-        print(f"error: {e}", file=sys.stderr)
-        return 4
-    database = paths_mod.case_database(case_id)
-    try:
-        # ensure reachable
-        if not compose_mod.select_one(root, case_id, database):
-            compose_mod.wait_healthy(root, case_id, database)
+        _ensure_up(root, case_id, database)
         applied = apply_mod.apply_migrations(root, case_id, database)
     except FileNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
@@ -78,6 +79,91 @@ def cmd_migrate(args: argparse.Namespace) -> int:
     for name in applied:
         print(f"applied: {name}")
     print(f"migrate: case={case_id} db={database} files={len(applied)}")
+    return 0
+
+
+def cmd_seed(args: argparse.Namespace) -> int:
+    root, case_id, database = _require_case(args)
+    try:
+        _ensure_up(root, case_id, database)
+        applied = apply_mod.apply_seeds(root, case_id, database)
+    except FileNotFoundError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 4
+    except RuntimeError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    for name in applied:
+        print(f"seeded: {name}")
+    print(f"seed: case={case_id} db={database} files={len(applied)}")
+    return 0
+
+
+def cmd_grants(args: argparse.Namespace) -> int:
+    """Apply grants/*.sql (used by roles case; available for all cases)."""
+    root, case_id, database = _require_case(args)
+    try:
+        _ensure_up(root, case_id, database)
+        applied = apply_mod.apply_grants(root, case_id, database)
+    except FileNotFoundError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 4
+    except RuntimeError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    if not applied:
+        print(f"grants: case={case_id} no grant files (ok)")
+        return 0
+    for name in applied:
+        print(f"granted: {name}")
+    print(f"grants: case={case_id} db={database} files={len(applied)}")
+    return 0
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    root, case_id, database = _require_case(args)
+    try:
+        _ensure_up(root, case_id, database)
+        ran = apply_mod.run_verify(root, case_id, database)
+        # roles least-priv: optional reader write refuse
+        if case_id == "case-roles-leastpriv":
+            _assert_reader_write_refused(root, case_id, database)
+    except FileNotFoundError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 4
+    except RuntimeError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    for name in ran:
+        print(f"verified: {name}")
+    print(f"verify: case={case_id} db={database} files={len(ran)} OK")
+    return 0
+
+
+def _assert_reader_write_refused(root: Path, case_id: str, database: str) -> None:
+    """Reader must not INSERT (trust boundary)."""
+    sql = b"INSERT INTO account (account_id, login) VALUES (999, 'should_fail');\n"
+    try:
+        compose_mod.exec_mysql_sql(
+            root,
+            case_id,
+            database,
+            sql,
+            use_database=True,
+            as_user="dg_reader",
+            as_password="dg_reader_local",
+            capture=True,
+        )
+    except RuntimeError:
+        print("verify: reader write refused (expected)")
+        return
+    raise RuntimeError("reader was allowed to INSERT — least-priv failed")
+
+
+def cmd_destroy(args: argparse.Namespace) -> int:
+    root, case_id, database = _require_case(args)
+    compose_mod.down(root, case_id, database, volumes=True)
+    print(f"destroy: project={compose_mod.project_name(case_id)} volumes=yes")
     return 0
 
 
@@ -109,11 +195,31 @@ def main(argv: list[str] | None = None) -> int:
     p_mig.add_argument("--case", required=True, help="case id")
     p_mig.set_defaults(func=cmd_migrate)
 
+    p_seed = sub.add_parser("seed", help="apply ordered seeds for a case")
+    p_seed.add_argument("--case", required=True, help="case id")
+    p_seed.set_defaults(func=cmd_seed)
+
+    p_gr = sub.add_parser("grants", help="apply ordered grants for a case")
+    p_gr.add_argument("--case", required=True, help="case id")
+    p_gr.set_defaults(func=cmd_grants)
+
+    p_ver = sub.add_parser("verify", help="run ordered verify probes for a case")
+    p_ver.add_argument("--case", required=True, help="case id")
+    p_ver.set_defaults(func=cmd_verify)
+
+    p_des = sub.add_parser("destroy", help="compose down -v for case project")
+    p_des.add_argument("--case", required=True, help="case id")
+    p_des.set_defaults(func=cmd_destroy)
+
     args = parser.parse_args(argv)
     if args.command is None:
         parser.print_help()
         return 0
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except SystemExit as e:
+        code = e.code
+        return int(code) if isinstance(code, int) else 1
 
 
 if __name__ == "__main__":

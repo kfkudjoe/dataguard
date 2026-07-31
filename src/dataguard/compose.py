@@ -1,9 +1,10 @@
-"""Compose helpers for core MySQL — full CLI wiring in feature/003."""
+"""Compose helpers for core MySQL."""
 
 from __future__ import annotations
 
 import os
 import subprocess
+import time
 from pathlib import Path
 
 IMAGE = "mysql:8.0"
@@ -82,28 +83,12 @@ def up(root: Path, case_id: str, database: str) -> None:
 
 
 def wait_healthy(root: Path, case_id: str, database: str, timeout: int | None = None) -> None:
-    import time
-
     limit = timeout if timeout is not None else int(
         os.environ.get("DATAGUARD_HEALTH_TIMEOUT_SEC", str(DEFAULT_HEALTH_TIMEOUT))
     )
     deadline = time.time() + limit
-    base = compose_base(root, case_id, database)
-    env = compose_env(database)
     while time.time() < deadline:
-        # Prefer docker compose ps health when available
-        ps = subprocess.run(
-            base + ["ps", "--format", "json"],
-            capture_output=True,
-            text=True,
-            env=env,
-            cwd=str(root),
-        )
-        if ps.returncode == 0 and "healthy" in (ps.stdout or "").lower():
-            # Prove SELECT 1
-            if select_one(root, case_id, database):
-                return
-        elif select_one(root, case_id, database):
+        if select_one(root, case_id, database):
             return
         time.sleep(2)
     raise RuntimeError(
@@ -112,25 +97,18 @@ def wait_healthy(root: Path, case_id: str, database: str, timeout: int | None = 
 
 
 def select_one(root: Path, case_id: str, database: str) -> bool:
-    pw = root_password()
-    cmd = compose_base(root, case_id, database) + [
-        "exec",
-        "-T",
-        "mysql",
-        "mysql",
-        "-uroot",
-        f"-p{pw}",
-        "-e",
-        "SELECT 1",
-    ]
-    proc = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        env=compose_env(database),
-        cwd=str(root),
-    )
-    return proc.returncode == 0
+    try:
+        exec_mysql_sql(
+            root,
+            case_id,
+            database,
+            b"SELECT 1",
+            use_database=False,
+            capture=True,
+        )
+        return True
+    except RuntimeError:
+        return False
 
 
 def down(root: Path, case_id: str, database: str, volumes: bool = True) -> None:
@@ -147,12 +125,20 @@ def exec_mysql_sql(
     sql_bytes: bytes,
     *,
     use_database: bool = True,
-) -> None:
-    pw = root_password()
+    as_user: str | None = None,
+    as_password: str | None = None,
+    capture: bool = False,
+) -> str:
+    """Pipe SQL into mysql client in container. Raises RuntimeError on failure."""
+    user = as_user or "root"
+    pw = as_password if as_password is not None else root_password()
     mysql_cmd = [
         "mysql",
-        "-uroot",
+        f"-u{user}",
         f"-p{pw}",
+        "--batch",
+        "--raw",
+        "--skip-column-names",
     ]
     if use_database:
         mysql_cmd.extend(["-D", database])
@@ -164,7 +150,10 @@ def exec_mysql_sql(
         env=compose_env(database),
         cwd=str(root),
     )
+    stdout = (proc.stdout or b"").decode("utf-8", errors="replace")
+    stderr = (proc.stderr or b"").decode("utf-8", errors="replace")
     if proc.returncode != 0:
-        err = (proc.stderr or b"").decode("utf-8", errors="replace")
-        out = (proc.stdout or b"").decode("utf-8", errors="replace")
-        raise RuntimeError(f"mysql apply failed: {err or out}")
+        raise RuntimeError(f"mysql apply failed: {stderr or stdout}")
+    if capture:
+        return stdout
+    return stdout
