@@ -20,6 +20,7 @@ class CaseMeta:
     database: str
     intent: str = ""
     depends_on: list[str] = field(default_factory=list)
+    profiles: list[str] = field(default_factory=lambda: ["core"])
     on_disk: bool = False
 
 
@@ -45,18 +46,26 @@ def _parse_simple_registry(text: str) -> dict[str, Any]:
             key, _, val = line.strip().partition(":")
             key = key.strip()
             val = val.strip()
-            if key == "depends_on":
+            if key in ("depends_on", "profiles"):
                 if val in ("", "[]"):
-                    cases[current]["depends_on"] = []
+                    cases[current][key] = []
                 else:
-                    # [a, b]
                     inner = val.strip("[]")
-                    cases[current]["depends_on"] = [
+                    cases[current][key] = [
                         x.strip().strip("'\"") for x in inner.split(",") if x.strip()
                     ]
             else:
                 cases[current][key] = val.strip("'\"")
     return {"cases": cases}
+
+
+def _fallback_database(case_id: str) -> str:
+    if case_id in paths_mod.CASE_DATABASES:
+        return paths_mod.CASE_DATABASES[case_id]
+    safe = case_id.replace("-", "_")
+    if not safe.startswith("dg_"):
+        safe = f"dg_{safe}"
+    return safe
 
 
 def load_registry(root: Path | None = None) -> dict[str, CaseMeta]:
@@ -80,15 +89,21 @@ def load_registry(root: Path | None = None) -> dict[str, CaseMeta]:
         f = file_cases.get(case_id) or {}
         if not isinstance(f, dict):
             f = {}
-        db = f.get("database") or paths_mod.case_database(case_id)
+        db = f.get("database") or _fallback_database(case_id)
         deps = f.get("depends_on") or []
         if not isinstance(deps, list):
             deps = []
+        profiles = f.get("profiles") or ["core"]
+        if not isinstance(profiles, list):
+            profiles = ["core"]
+        if "core" not in profiles:
+            profiles = ["core", *profiles]
         meta[case_id] = CaseMeta(
             case_id=case_id,
             database=str(db),
             intent=str(f.get("intent") or ""),
             depends_on=[str(d) for d in deps],
+            profiles=[str(p) for p in profiles],
             on_disk=case_id in disk_ids,
         )
     return meta
@@ -98,7 +113,14 @@ def resolve_database(case_id: str, root: Path | None = None) -> str:
     meta = load_registry(root)
     if case_id in meta:
         return meta[case_id].database
-    return paths_mod.case_database(case_id)
+    return _fallback_database(case_id)
+
+
+def resolve_profiles(case_id: str, root: Path | None = None) -> list[str]:
+    meta = load_registry(root)
+    if case_id in meta and meta[case_id].profiles:
+        return list(meta[case_id].profiles)
+    return ["core"]
 
 
 def doctor(root: Path | None = None) -> list[str]:
@@ -113,6 +135,17 @@ def doctor(root: Path | None = None) -> list[str]:
     conf = r / "conf" / "core" / "my.cnf"
     if not conf.is_file():
         problems.append("missing conf/core/my.cnf")
+    # ops/maintenance optional until profiles land; warn only if partial
+    if (r / "deploy" / "compose.ops.yml").is_file() and not (
+        r / "conf" / "ops" / "my.cnf"
+    ).is_file():
+        problems.append("compose.ops.yml present but conf/ops/my.cnf missing")
+    if (r / "deploy" / "compose.maintenance.yml").is_file() and not (
+        r / "conf" / "maintenance" / "my.cnf"
+    ).is_file():
+        problems.append(
+            "compose.maintenance.yml present but conf/maintenance/my.cnf missing"
+        )
 
     if not registry_path(r).is_file():
         problems.append("missing sql/cases/registry.yaml")
