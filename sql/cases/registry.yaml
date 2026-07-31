@@ -20,3 +20,7 @@ cases:
     database: dg_index_explain
     intent: index + EXPLAIN key used
     depends_on: []
+  case-isolation-rr:
+    database: dg_isolation_rr
+    intent: REPEATABLE READ · InnoDB concurrency literacy
+    depends_on: []

@@ -7,8 +7,8 @@ Discrete learning environments. Isolation: one case → one DB → one Compose p
 | `case-campus-loan` | migrate lifecycle · Title/Copy/Loan synthetic | core | 0 | **live** |
 | `case-roles-leastpriv` | app vs admin · refuse write as reader | core | 1 | **live** |
 | `case-verify-ri` | tables · floors · FK · orphan refuse | core | 1 | **live** |
-| `case-index-explain` | index + EXPLAIN key used | core (+ops) | 2 | planned |
-| `case-isolation-rr` | concurrent sessions · dirty-read refuse | core | 2 | planned |
+| `case-index-explain` | index + EXPLAIN key used | core (+ops) | 2 | **live** |
+| `case-isolation-rr` | concurrent sessions · dirty-read refuse | core | 2 | **live** |
 | `case-slowlog-diag` | slow stmt → log → diagnose | core+ops | 3 | planned |
 | `case-backup-logical` | dump → destroy → restore | core+maintenance | 3 | planned |
 | `case-online-ddl` | additive migrate under load-lite | core+maintenance | 3 | planned |
