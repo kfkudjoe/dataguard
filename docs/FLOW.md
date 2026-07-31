@@ -21,7 +21,7 @@ After merge, **never delete** feature branches.
 |----:|--------|
 | 008–010 | registry/doctor · index-explain · isolation-rr → `OK: dataguard-mvp2` |
 
-## MVP3 (retained)
+## MVP3 (retained · done)
 
 | NNN | Branch | Stage |
 |----:|--------|-------|
