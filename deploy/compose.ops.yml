@@ -1,0 +1,5 @@
+# Additive ops profile — mount conf/ops (use with -f deploy/compose.yml -f deploy/compose.ops.yml)
+services:
+  mysql:
+    volumes:
+      - ../conf/ops/my.cnf:/etc/mysql/conf.d/dataguard-ops.cnf:ro

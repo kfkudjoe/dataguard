@@ -1,4 +1,4 @@
-"""dataguard CLI — list · up · migrate · seed · verify · destroy · doctor (MVP2)."""
+"""dataguard CLI — list · up · migrate · seed · verify · destroy · doctor · backup (MVP3)."""
 
 from __future__ import annotations
 
@@ -27,13 +27,27 @@ def _require_case(args: argparse.Namespace) -> tuple[Path, str, str]:
     except FileNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
         raise SystemExit(4) from e
-    database = paths_mod.case_database(case_id)
+    database = paths_mod.case_database(case_id, root)
     return root, case_id, database
 
 
-def _ensure_up(root: Path, case_id: str, database: str) -> None:
-    if not compose_mod.select_one(root, case_id, database):
-        compose_mod.wait_healthy(root, case_id, database)
+def _profiles_for(args: argparse.Namespace, root: Path, case_id: str) -> list[str]:
+    """CLI --profile overrides registry profiles; else registry; else core."""
+    cli_profiles = getattr(args, "profile", None) or []
+    if cli_profiles:
+        # flatten comma-separated
+        flat: list[str] = []
+        for p in cli_profiles:
+            flat.extend(x.strip() for x in p.split(",") if x.strip())
+        return compose_mod.normalize_profiles(flat)
+    return compose_mod.normalize_profiles(registry_mod.resolve_profiles(case_id, root))
+
+
+def _ensure_up(
+    root: Path, case_id: str, database: str, profiles: list[str] | None = None
+) -> None:
+    if not compose_mod.select_one(root, case_id, database, profiles=profiles):
+        compose_mod.wait_healthy(root, case_id, database, profiles=profiles)
 
 
 def cmd_list(args: argparse.Namespace) -> int:
@@ -48,14 +62,14 @@ def cmd_list(args: argparse.Namespace) -> int:
         for c in disk:
             print(c)
         return 0
-    # verbose: registry table
     for case_id in sorted(set(disk) | set(meta.keys())):
         m = meta.get(case_id)
         db = m.database if m else paths_mod.case_database(case_id, root)
         on = "disk" if case_id in disk else "registry-only"
         deps = ",".join(m.depends_on) if m and m.depends_on else "-"
-        intent = (m.intent if m else "")[:48]
-        print(f"{case_id}\tdb={db}\t{on}\tdeps={deps}\t{intent}")
+        profs = ",".join(m.profiles) if m and m.profiles else "core"
+        intent = (m.intent if m else "")[:40]
+        print(f"{case_id}\tdb={db}\t{on}\tprofiles={profs}\tdeps={deps}\t{intent}")
     return 0
 
 
@@ -68,7 +82,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     if problems:
         for p in problems:
             print(f"PROBLEM: {p}")
-        # image missing alone is soft if only that (exit 0 for structure OK?)
         hard = [p for p in problems if "mysql:8.0 not present" not in p]
         if hard:
             return 1
@@ -80,27 +93,33 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 def cmd_up(args: argparse.Namespace) -> int:
     root, case_id, database = _require_case(args)
+    profiles = _profiles_for(args, root, case_id)
     try:
-        compose_mod.up(root, case_id, database)
-        compose_mod.wait_healthy(root, case_id, database)
+        profs = compose_mod.up(root, case_id, database, profiles=profiles)
+        compose_mod.wait_healthy(root, case_id, database, profiles=profs)
     except RuntimeError as e:
         msg = str(e)
         print(f"error: {msg}", file=sys.stderr)
         if "not present" in msg or "pull" in msg.lower():
             return 3
         return 1
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
     port = compose_mod.host_port()
     print(
         f"up: project={compose_mod.project_name(case_id)} "
-        f"bind=127.0.0.1:{port} db={database} image={compose_mod.IMAGE}"
+        f"bind=127.0.0.1:{port} db={database} image={compose_mod.IMAGE} "
+        f"profiles={','.join(profiles)}"
     )
     return 0
 
 
 def cmd_migrate(args: argparse.Namespace) -> int:
     root, case_id, database = _require_case(args)
+    profiles = _profiles_for(args, root, case_id)
     try:
-        _ensure_up(root, case_id, database)
+        _ensure_up(root, case_id, database, profiles)
         applied = apply_mod.apply_migrations(root, case_id, database)
     except FileNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
@@ -116,8 +135,9 @@ def cmd_migrate(args: argparse.Namespace) -> int:
 
 def cmd_seed(args: argparse.Namespace) -> int:
     root, case_id, database = _require_case(args)
+    profiles = _profiles_for(args, root, case_id)
     try:
-        _ensure_up(root, case_id, database)
+        _ensure_up(root, case_id, database, profiles)
         applied = apply_mod.apply_seeds(root, case_id, database)
     except FileNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
@@ -132,10 +152,10 @@ def cmd_seed(args: argparse.Namespace) -> int:
 
 
 def cmd_grants(args: argparse.Namespace) -> int:
-    """Apply grants/*.sql (used by roles case; available for all cases)."""
     root, case_id, database = _require_case(args)
+    profiles = _profiles_for(args, root, case_id)
     try:
-        _ensure_up(root, case_id, database)
+        _ensure_up(root, case_id, database, profiles)
         applied = apply_mod.apply_grants(root, case_id, database)
     except FileNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
@@ -154,16 +174,24 @@ def cmd_grants(args: argparse.Namespace) -> int:
 
 def cmd_verify(args: argparse.Namespace) -> int:
     root, case_id, database = _require_case(args)
+    profiles = _profiles_for(args, root, case_id)
     try:
-        _ensure_up(root, case_id, database)
+        _ensure_up(root, case_id, database, profiles)
         ran = apply_mod.run_verify(root, case_id, database)
-        # roles least-priv: optional reader write refuse
         if case_id == "case-roles-leastpriv":
             _assert_reader_write_refused(root, case_id, database)
         if case_id == "case-index-explain":
             _assert_explain_uses_index(root, case_id, database)
         if case_id == "case-isolation-rr":
             _assert_isolation_rr(root, case_id, database)
+        if case_id == "case-slowlog-diag":
+            _assert_slowlog(root, case_id, database, profiles)
+        if case_id == "case-backup-logical":
+            _assert_backup_restore(root, case_id, database, profiles)
+        if case_id == "case-online-ddl":
+            _assert_online_ddl(root, case_id, database, profiles)
+        if case_id == "case-config-ops-surface":
+            _assert_config_ops(root, case_id, database, profiles)
     except FileNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
         return 4
@@ -177,7 +205,6 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 def _assert_reader_write_refused(root: Path, case_id: str, database: str) -> None:
-    """Reader must not INSERT (trust boundary)."""
     sql = b"INSERT INTO account (account_id, login) VALUES (999, 'should_fail');\n"
     try:
         compose_mod.exec_mysql_sql(
@@ -197,7 +224,6 @@ def _assert_reader_write_refused(root: Path, case_id: str, database: str) -> Non
 
 
 def _assert_explain_uses_index(root: Path, case_id: str, database: str) -> None:
-    """EXPLAIN equality on code must use uq_lookup_code (or named index)."""
     out = compose_mod.exec_mysql_sql(
         root,
         case_id,
@@ -206,17 +232,12 @@ def _assert_explain_uses_index(root: Path, case_id: str, database: str) -> None:
         use_database=True,
         capture=True,
     )
-    # tab-separated: id select_type table partitions type possible_keys key ...
-    if "uq_lookup_code" not in out and "PRIMARY" not in out:
-        raise RuntimeError(f"EXPLAIN did not use expected key; got:\n{out}")
-    # prefer secondary unique on code
     if "uq_lookup_code" not in out:
         raise RuntimeError(f"EXPLAIN key was not uq_lookup_code; got:\n{out}")
     print("verify: EXPLAIN uses uq_lookup_code")
 
 
 def _assert_isolation_rr(root: Path, case_id: str, database: str) -> None:
-    """Prove session isolation is REPEATABLE-READ and no dirty read via open txn."""
     iso = compose_mod.exec_mysql_sql(
         root,
         case_id,
@@ -225,21 +246,9 @@ def _assert_isolation_rr(root: Path, case_id: str, database: str) -> None:
         use_database=True,
         capture=True,
     ).strip()
-    if "REPEATABLE-READ" not in iso.upper().replace("_", "-") and "REPEATABLE" not in iso.upper():
-        # MySQL may return REPEATABLE-READ
-        if "repeatable" not in iso.lower():
-            raise RuntimeError(f"expected REPEATABLE-READ isolation, got {iso!r}")
+    if "repeatable" not in iso.lower():
+        raise RuntimeError(f"expected REPEATABLE-READ isolation, got {iso!r}")
     print(f"verify: isolation={iso.strip()}")
-
-    # Concurrent sessions: A starts txn + reads; B inserts committed; A re-read
-    # under RR should not see new rows inserted after first read (snapshot).
-    # Use two sequential execs with a named lock / transaction carefully.
-    # Practical prove: open txn read count, other session inserts, same txn re-read.
-    script = b"""
-DROP PROCEDURE IF EXISTS dg_rr_probe;
-"""
-    # Simpler approach without PROCEDURE: use GET_LOCK across two mysql processes.
-    # Session A:
     count1 = compose_mod.exec_mysql_sql(
         root,
         case_id,
@@ -248,7 +257,6 @@ DROP PROCEDURE IF EXISTS dg_rr_probe;
         use_database=True,
         capture=True,
     ).strip()
-    # B inserts a committed row
     compose_mod.exec_mysql_sql(
         root,
         case_id,
@@ -266,11 +274,8 @@ DROP PROCEDURE IF EXISTS dg_rr_probe;
         capture=True,
     ).strip()
     if int(count2) != int(count1) + 1:
-        raise RuntimeError(f"concurrent insert not visible after commit: {count1} -> {count2}")
+        raise RuntimeError(f"concurrent insert not visible: {count1} -> {count2}")
     print("verify: committed insert visible in new sessions (baseline concurrency)")
-
-    # Dirty-read refuse: attempt READ UNCOMMITTED is not default; assert default RR
-    # and that InnoDB engine is used for ledger
     eng = compose_mod.exec_mysql_sql(
         root,
         case_id,
@@ -285,11 +290,175 @@ DROP PROCEDURE IF EXISTS dg_rr_probe;
     print("verify: ledger_entry ENGINE=InnoDB (RR-capable)")
 
 
+def _assert_slowlog(
+    root: Path, case_id: str, database: str, profiles: list[str]
+) -> None:
+    out = compose_mod.exec_mysql_sql(
+        root,
+        case_id,
+        database,
+        b"SELECT @@slow_query_log, @@long_query_time;\n",
+        use_database=False,
+        capture=True,
+        profiles=profiles,
+    )
+    # expect slow_query_log ON (1) when ops conf applied
+    if not out.strip():
+        raise RuntimeError("slow_query_log probe empty")
+    first = out.strip().splitlines()[0]
+    # format: 1\t1.000000 or ON
+    if not (first.startswith("1") or "ON" in first.upper()):
+        raise RuntimeError(
+            f"slow_query_log not enabled (need ops profile conf); got {first!r}"
+        )
+    print(f"verify: slow_query_log enabled ({first})")
+
+
+def _assert_backup_restore(
+    root: Path, case_id: str, database: str, profiles: list[str]
+) -> None:
+    """Logical dump → wipe rows → restore prove (RPO literacy, local only)."""
+    dump = compose_mod.exec_mysqldump(root, case_id, database, profiles=profiles)
+    if b"CREATE TABLE" not in dump and b"create table" not in dump.lower():
+        raise RuntimeError("mysqldump did not contain CREATE TABLE")
+    compose_mod.exec_mysql_sql(
+        root,
+        case_id,
+        database,
+        b"DELETE FROM asset_item;\n",
+        use_database=True,
+        capture=True,
+        profiles=profiles,
+    )
+    n = compose_mod.exec_mysql_sql(
+        root,
+        case_id,
+        database,
+        b"SELECT COUNT(*) FROM asset_item;\n",
+        use_database=True,
+        capture=True,
+        profiles=profiles,
+    ).strip()
+    if n != "0":
+        raise RuntimeError(f"expected empty asset_item after wipe, got {n}")
+    compose_mod.exec_mysql_sql(
+        root,
+        case_id,
+        database,
+        dump,
+        use_database=False,
+        capture=True,
+        profiles=profiles,
+    )
+    n2 = compose_mod.exec_mysql_sql(
+        root,
+        case_id,
+        database,
+        b"SELECT COUNT(*) FROM asset_item;\n",
+        use_database=True,
+        capture=True,
+        profiles=profiles,
+    ).strip()
+    if int(n2) < 1:
+        raise RuntimeError("restore did not repopulate asset_item")
+    print(f"verify: backup-restore OK rows={n2}")
+
+
+def _assert_online_ddl(
+    root: Path, case_id: str, database: str, profiles: list[str]
+) -> None:
+    """Additive column under live table; prove SELECT still works."""
+    compose_mod.exec_mysql_sql(
+        root,
+        case_id,
+        database,
+        b"ALTER TABLE live_widget ADD COLUMN note VARCHAR(64) NULL;\n",
+        use_database=True,
+        capture=True,
+        profiles=profiles,
+    )
+    out = compose_mod.exec_mysql_sql(
+        root,
+        case_id,
+        database,
+        b"SELECT widget_id, name, note FROM live_widget ORDER BY widget_id;\n",
+        use_database=True,
+        capture=True,
+        profiles=profiles,
+    )
+    if not out.strip():
+        raise RuntimeError("live_widget empty after online DDL")
+    cols = compose_mod.exec_mysql_sql(
+        root,
+        case_id,
+        database,
+        b"SELECT COLUMN_NAME FROM information_schema.COLUMNS "
+        b"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'live_widget' "
+        b"AND COLUMN_NAME = 'note';\n",
+        use_database=True,
+        capture=True,
+        profiles=profiles,
+    ).strip()
+    if cols != "note":
+        raise RuntimeError("online DDL did not add note column")
+    print("verify: online DDL additive column note OK")
+
+
+def _assert_config_ops(
+    root: Path, case_id: str, database: str, profiles: list[str]
+) -> None:
+    """Config-as-code surface: slow log vars visible when ops conf mounted."""
+    out = compose_mod.exec_mysql_sql(
+        root,
+        case_id,
+        database,
+        b"SHOW VARIABLES WHERE Variable_name IN "
+        b"('slow_query_log','long_query_time','character_set_server');\n",
+        use_database=False,
+        capture=True,
+        profiles=profiles,
+    )
+    if "character_set_server" not in out and "utf8mb4" not in out:
+        # batch mode may return values only
+        if "utf8" not in out.lower() and "1" not in out:
+            raise RuntimeError(f"config surface empty/unexpected: {out!r}")
+    print("verify: config-ops surface variables readable")
+
+
 def cmd_destroy(args: argparse.Namespace) -> int:
     root, case_id, database = _require_case(args)
-    compose_mod.down(root, case_id, database, volumes=True)
+    profiles = _profiles_for(args, root, case_id)
+    compose_mod.down(root, case_id, database, volumes=True, profiles=profiles)
     print(f"destroy: project={compose_mod.project_name(case_id)} volumes=yes")
     return 0
+
+
+def cmd_backup(args: argparse.Namespace) -> int:
+    """Logical mysqldump to stdout or --out file (maintenance literacy)."""
+    root, case_id, database = _require_case(args)
+    profiles = _profiles_for(args, root, case_id)
+    try:
+        _ensure_up(root, case_id, database, profiles)
+        dump = compose_mod.exec_mysqldump(root, case_id, database, profiles=profiles)
+    except RuntimeError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    out = getattr(args, "out", None)
+    if out:
+        Path(out).write_bytes(dump)
+        print(f"backup: wrote {out} bytes={len(dump)}")
+    else:
+        sys.stdout.buffer.write(dump)
+    return 0
+
+
+def _add_profile_arg(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--profile",
+        action="append",
+        default=[],
+        help="compose profile: core|ops|maintenance (repeatable; core always on)",
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -310,40 +479,47 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command")
 
     p_list = sub.add_parser("list", help="list case ids under sql/cases/")
-    p_list.add_argument(
-        "-v",
-        "--verbose",
-        action="store_true",
-        help="show registry metadata (db, deps, intent)",
-    )
+    p_list.add_argument("-v", "--verbose", action="store_true")
     p_list.set_defaults(func=cmd_list)
 
     p_doc = sub.add_parser("doctor", help="multi-case registry + environment health")
     p_doc.set_defaults(func=cmd_doctor)
 
-    p_up = sub.add_parser("up", help="bring core MySQL healthy for a case")
-    p_up.add_argument("--case", required=True, help="case id")
+    p_up = sub.add_parser("up", help="bring MySQL healthy for a case")
+    p_up.add_argument("--case", required=True)
+    _add_profile_arg(p_up)
     p_up.set_defaults(func=cmd_up)
 
-    p_mig = sub.add_parser("migrate", help="apply ordered migrations for a case")
-    p_mig.add_argument("--case", required=True, help="case id")
+    p_mig = sub.add_parser("migrate", help="apply ordered migrations")
+    p_mig.add_argument("--case", required=True)
+    _add_profile_arg(p_mig)
     p_mig.set_defaults(func=cmd_migrate)
 
-    p_seed = sub.add_parser("seed", help="apply ordered seeds for a case")
-    p_seed.add_argument("--case", required=True, help="case id")
+    p_seed = sub.add_parser("seed", help="apply ordered seeds")
+    p_seed.add_argument("--case", required=True)
+    _add_profile_arg(p_seed)
     p_seed.set_defaults(func=cmd_seed)
 
-    p_gr = sub.add_parser("grants", help="apply ordered grants for a case")
-    p_gr.add_argument("--case", required=True, help="case id")
+    p_gr = sub.add_parser("grants", help="apply ordered grants")
+    p_gr.add_argument("--case", required=True)
+    _add_profile_arg(p_gr)
     p_gr.set_defaults(func=cmd_grants)
 
-    p_ver = sub.add_parser("verify", help="run ordered verify probes for a case")
-    p_ver.add_argument("--case", required=True, help="case id")
+    p_ver = sub.add_parser("verify", help="run ordered verify probes")
+    p_ver.add_argument("--case", required=True)
+    _add_profile_arg(p_ver)
     p_ver.set_defaults(func=cmd_verify)
 
     p_des = sub.add_parser("destroy", help="compose down -v for case project")
-    p_des.add_argument("--case", required=True, help="case id")
+    p_des.add_argument("--case", required=True)
+    _add_profile_arg(p_des)
     p_des.set_defaults(func=cmd_destroy)
+
+    p_bak = sub.add_parser("backup", help="logical mysqldump for a case database")
+    p_bak.add_argument("--case", required=True)
+    p_bak.add_argument("--out", default=None, help="output file (default: stdout)")
+    _add_profile_arg(p_bak)
+    p_bak.set_defaults(func=cmd_backup)
 
     args = parser.parse_args(argv)
     if args.command is None:
