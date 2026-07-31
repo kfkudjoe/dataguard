@@ -341,6 +341,7 @@ def _assert_backup_restore(
     ).strip()
     if n != "0":
         raise RuntimeError(f"expected empty asset_item after wipe, got {n}")
+    # dump includes USE `db` when mysqldump --databases
     compose_mod.exec_mysql_sql(
         root,
         case_id,

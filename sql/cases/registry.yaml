@@ -30,3 +30,9 @@ cases:
     intent: slow query log diagnostics
     profiles: [core, ops]
     depends_on: []
+
+  case-backup-logical:
+    database: dg_backup_logical
+    intent: logical dump restore RPO literacy
+    profiles: [core, maintenance]
+    depends_on: []

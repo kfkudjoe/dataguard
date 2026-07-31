@@ -239,6 +239,7 @@ def exec_mysqldump(
         f"-p{pw}",
         "--single-transaction",
         "--routines",
+        "--databases",
         database,
     ]
     proc = subprocess.run(
