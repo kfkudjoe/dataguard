@@ -42,3 +42,9 @@ cases:
     intent: additive online DDL under load-lite
     profiles: [core, maintenance]
     depends_on: []
+
+  case-config-ops-surface:
+    database: dg_config_ops
+    intent: config-as-code ops variable surface
+    profiles: [core, ops]
+    depends_on: []
