@@ -1,5 +1,5 @@
 -- case-campus-loan · seeds/001_rows.sql
--- Present for SQL-as-source layout; CLI seed lands MVP1 (not applied by migrate).
+-- Applied by: dataguard seed --case case-campus-loan
 
 INSERT INTO title (title_id, title_code, name) VALUES
   (1, 'CAMPUS-ORIENT', 'Campus orientation binder'),

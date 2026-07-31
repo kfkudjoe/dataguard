@@ -8,11 +8,16 @@
 | Python | Orchestrator only — discover, order, apply, report |
 | Forbidden | ORM migrations as schema SoT · primary DDL invented as Python strings |
 
-## MVP0 apply surface
+## Apply surface (MVP1)
 
-`dataguard migrate --case <id>` applies **only** `migrations/NNN_*.sql` in
-lexical order. Seeds, grants, and verify SQL are present as files for later
-CLI stages (MVP1+).
+| CLI | Directory |
+|-----|-----------|
+| `migrate` | `migrations/NNN_*.sql` |
+| `seed` | `seeds/NNN_*.sql` |
+| `grants` | `grants/NNN_*.sql` (optional) |
+| `verify` | `verify/NNN_*.sql` · name contains `_expect_fail_` → must fail |
+
+Python only orchestrates; files remain SoT.
 
 ## Case isolation
 

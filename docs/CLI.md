@@ -9,6 +9,10 @@ Console script: `dataguard` · module: `python -m dataguard`
 | `list` | — | print case ids under `sql/cases/` |
 | `up` | `--case ID` | ensure image · compose up · wait healthy |
 | `migrate` | `--case ID` | apply `migrations/NNN_*.sql` in lexical order |
+| `seed` | `--case ID` | apply `seeds/NNN_*.sql` |
+| `grants` | `--case ID` | apply `grants/NNN_*.sql` (optional) |
+| `verify` | `--case ID` | run `verify/NNN_*.sql` probes (`_expect_fail_` = must error) |
+| `destroy` | `--case ID` | compose `down -v` for case project |
 | `--version` | — | print package version |
 | `--root PATH` | global | override repo root auto-detect |
 
@@ -35,6 +39,6 @@ Console script: `dataguard` · module: `python -m dataguard`
 
 Compose project name is always `-p dg-<case-id>` (not ambient `COMPOSE_PROJECT_NAME`).
 
-## Not in MVP0
+## Not in MVP1
 
-`seed` · `verify` · `destroy` · multi-case registry · `doctor`
+multi-case registry · `doctor` · ops/scale profiles (later MVPs)

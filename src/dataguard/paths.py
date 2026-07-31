@@ -1,12 +1,14 @@
-"""Repo and case path discovery — filesystem is the case registry (MVP0)."""
+"""Repo and case path discovery — filesystem is the case registry."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-# Known case → MySQL database name (MVP0 single case; expand later)
+# Known case → MySQL database name
 CASE_DATABASES: dict[str, str] = {
     "case-campus-loan": "dg_campus_loan",
+    "case-roles-leastpriv": "dg_roles_leastpriv",
+    "case-verify-ri": "dg_verify_ri",
 }
 
 
