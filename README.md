@@ -66,13 +66,6 @@ Numbered features `feature/001-…` … are **never deleted** after merge (archa
 + stage snapshots). See `docs/FLOW.md`. No `mvp/*` branches. Force-push to
 `main` is forbidden.
 
-## Walls
-
-- No third-party book PDFs in the product tree (smoke fails on `*.pdf`)
-- No dual-write from product into private knowledge bases
-- No absolute host home paths in shipped docs
-- Brand walls: archive product brands and textbook domains stay out
-
 ## Remote
 
 Public product: [https://github.com/kfkudjoe/dataguard](https://github.com/kfkudjoe/dataguard)  
