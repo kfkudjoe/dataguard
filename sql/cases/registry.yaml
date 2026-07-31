@@ -24,3 +24,9 @@ cases:
     database: dg_isolation_rr
     intent: REPEATABLE READ · InnoDB concurrency literacy
     depends_on: []
+
+  case-slowlog-diag:
+    database: dg_slowlog_diag
+    intent: slow query log diagnostics
+    profiles: [core, ops]
+    depends_on: []
