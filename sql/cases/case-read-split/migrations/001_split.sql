@@ -1,0 +1,4 @@
+CREATE TABLE split_item (
+  item_id INT PRIMARY KEY,
+  note    VARCHAR(64) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
