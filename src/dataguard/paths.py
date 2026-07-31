@@ -11,6 +11,10 @@ CASE_DATABASES: dict[str, str] = {
     "case-verify-ri": "dg_verify_ri",
     "case-index-explain": "dg_index_explain",
     "case-isolation-rr": "dg_isolation_rr",
+    "case-slowlog-diag": "dg_slowlog_diag",
+    "case-backup-logical": "dg_backup_logical",
+    "case-online-ddl": "dg_online_ddl",
+    "case-config-ops-surface": "dg_config_ops",
 }
 
 
