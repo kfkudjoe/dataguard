@@ -146,6 +146,11 @@ def doctor(root: Path | None = None) -> list[str]:
         problems.append(
             "compose.maintenance.yml present but conf/maintenance/my.cnf missing"
         )
+    if (r / "deploy" / "compose.scale.yml").is_file():
+        if not (r / "conf" / "scale" / "primary.cnf").is_file():
+            problems.append("compose.scale.yml present but conf/scale/primary.cnf missing")
+        if not (r / "conf" / "scale" / "replica.cnf").is_file():
+            problems.append("compose.scale.yml present but conf/scale/replica.cnf missing")
 
     if not registry_path(r).is_file():
         problems.append("missing sql/cases/registry.yaml")
