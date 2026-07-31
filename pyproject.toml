@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dataguard"
-version = "0.2.0"
+version = "0.3.0"
 description = "Compose MySQL learning environments with SQL-as-source and numbered feature cases"
 readme = "README.md"
 license = { text = "MIT" }

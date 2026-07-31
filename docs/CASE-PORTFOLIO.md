@@ -9,10 +9,10 @@ Discrete learning environments. Isolation: one case → one DB → one Compose p
 | `case-verify-ri` | tables · floors · FK · orphan refuse | core | 1 | **live** |
 | `case-index-explain` | index + EXPLAIN key used | core (+ops) | 2 | **live** |
 | `case-isolation-rr` | concurrent sessions · dirty-read refuse | core | 2 | **live** |
-| `case-slowlog-diag` | slow stmt → log → diagnose | core+ops | 3 | planned |
-| `case-backup-logical` | dump → destroy → restore | core+maintenance | 3 | planned |
-| `case-online-ddl` | additive migrate under load-lite | core+maintenance | 3 | planned |
-| `case-config-ops-surface` | tunables as conf files | core+ops | 3 | planned |
+| `case-slowlog-diag` | slow stmt → log → diagnose | core+ops | 3 | **live** |
+| `case-backup-logical` | dump → destroy → restore | core+maintenance | 3 | **live** |
+| `case-online-ddl` | additive migrate under load-lite | core+maintenance | 3 | **live** |
+| `case-config-ops-surface` | tunables as conf files | core+ops | 3 | **live** |
 | `case-replica-async` | primary+replica local · lag-aware | core+scale | 4 | planned |
 | `case-read-split` | reader DSN · refuse write on reader | core+scale | 4 | planned |
 | `case-partition-range` | range partition · prune | core+scale | 4 | planned |
