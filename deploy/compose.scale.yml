@@ -39,12 +39,10 @@ services:
       interval: 5s
       timeout: 5s
       retries: 36
-      start_period: 30s
+      start_period: 35s
     command:
       - --server-id=2
       - --relay-log=relay-bin
-      - --read-only=ON
-      - --super-read-only=ON
       - --gtid-mode=ON
       - --enforce-gtid-consistency=ON
       - --log-bin=mysql-bin
