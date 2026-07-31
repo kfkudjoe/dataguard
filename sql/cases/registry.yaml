@@ -36,3 +36,9 @@ cases:
     intent: logical dump restore RPO literacy
     profiles: [core, maintenance]
     depends_on: []
+
+  case-online-ddl:
+    database: dg_online_ddl
+    intent: additive online DDL under load-lite
+    profiles: [core, maintenance]
+    depends_on: []
