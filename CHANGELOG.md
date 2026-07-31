@@ -4,6 +4,16 @@ All notable changes to **dataguard** are documented here.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-07-31
+
+### MVP1 — seed/verify/destroy · roles · RI
+
+- CLI `seed` · `verify` · `grants` · `destroy` (`feature/005-cli-seed-verify-destroy`)
+- Case `case-roles-leastpriv` (`feature/006-case-roles-leastpriv`)
+- Case `case-verify-ri` (`feature/007-case-verify-ri`)
+- Tags: `dataguard-mvp1` · `v0.1.0` · features 001–007 retained
+
+
 ## [0.0.0] - 2026-07-31
 
 ### MVP0 — monorepo · core · list/up/migrate · case-campus-loan
