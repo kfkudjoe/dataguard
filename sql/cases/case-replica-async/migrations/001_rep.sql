@@ -1,0 +1,4 @@
+CREATE TABLE rep_item (
+  item_id INT PRIMARY KEY,
+  label   VARCHAR(64) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

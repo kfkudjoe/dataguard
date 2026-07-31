@@ -48,3 +48,24 @@ cases:
     intent: config-as-code ops variable surface
     profiles: [core, ops]
     depends_on: []
+
+  case-replica-async:
+    database: dg_replica_async
+    intent: local async primary+replica lag-aware
+    profiles: [core, scale]
+    depends_on: []
+  case-read-split:
+    database: dg_read_split
+    intent: reader DSN refuse write
+    profiles: [core, scale]
+    depends_on: []
+  case-partition-range:
+    database: dg_partition_range
+    intent: range partition EXPLAIN prune
+    profiles: [core]
+    depends_on: []
+  case-star-orders:
+    database: dg_star_orders
+    intent: mini star grain optional
+    profiles: [core]
+    depends_on: []

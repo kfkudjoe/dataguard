@@ -15,6 +15,10 @@ CASE_DATABASES: dict[str, str] = {
     "case-backup-logical": "dg_backup_logical",
     "case-online-ddl": "dg_online_ddl",
     "case-config-ops-surface": "dg_config_ops",
+    "case-replica-async": "dg_replica_async",
+    "case-read-split": "dg_read_split",
+    "case-partition-range": "dg_partition_range",
+    "case-star-orders": "dg_star_orders",
 }
 
 
