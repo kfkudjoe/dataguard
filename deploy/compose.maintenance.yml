@@ -1,0 +1,5 @@
+# Additive maintenance profile — mount conf/maintenance
+services:
+  mysql:
+    volumes:
+      - ../conf/maintenance/my.cnf:/etc/mysql/conf.d/dataguard-maintenance.cnf:ro
