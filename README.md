@@ -9,7 +9,7 @@ source, integrity, ops, maintenance, and scale literacy — not multi-AZ marketi
 |--|--|
 | Brand | `dataguard` |
 | Stack | Python · SQL-as-source · Compose `mysql:8.0` · loopback |
-| Pin | `OK: dataguard-mvp3` |
+| Pin | `OK: dataguard-mvp4` |
 | Integration | `main` only · `feature/NNN-<slug>` retained forever |
 
 ## Quick start (MVP0)
@@ -28,7 +28,7 @@ dataguard migrate --case case-campus-loan
 ./scripts/smoke.sh
 ```
 
-Expect final smoke line: `OK: dataguard-mvp3`.
+Expect final smoke line: `OK: dataguard-mvp4`.
 
 ## Defaults
 
