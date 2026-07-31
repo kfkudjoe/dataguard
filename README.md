@@ -12,7 +12,7 @@ source, integrity, ops, maintenance, and scale literacy — not multi-AZ marketi
 | Pin | `OK: dataguard-mvp4` |
 | Integration | `main` only · `feature/NNN-<slug>` retained forever |
 
-## Quick start (MVP0)
+## Quick start
 
 ```bash
 python3 -m venv .venv
@@ -40,18 +40,20 @@ Expect final smoke line: `OK: dataguard-mvp4`.
 | Compose project | `dg-<case-id>` |
 | Pull policy | fail if `mysql:8.0` missing unless `DATAGUARD_ALLOW_PULL=1` |
 
-## CLI (MVP0)
+## CLI
 
 | Command | Role |
 |---------|------|
 | `dataguard list` | list case ids under `sql/cases/` |
-| `dataguard up --case ID` | bring core MySQL healthy |
+| `dataguard doctor` | registry vs disk coherence |
+| `dataguard up --case ID` | bring MySQL healthy (profiles as needed) |
 | `dataguard migrate --case ID` | apply ordered `migrations/*.sql` |
 | `dataguard seed --case ID` | apply ordered `seeds/*.sql` |
+| `dataguard grants --case ID` | apply ordered `grants/*.sql` |
 | `dataguard verify --case ID` | run `verify/*.sql` probes |
 | `dataguard destroy --case ID` | compose down -v |
 
-Multi-case registry / doctor land in later MVPs.
+See `docs/CLI.md` · `docs/CASE-PORTFOLIO.md` · `docs/PROFILES.md`.
 
 ## SQL-as-source
 
@@ -70,6 +72,11 @@ Numbered features `feature/001-…` … are **never deleted** after merge (archa
 - No dual-write from product into private knowledge bases
 - No absolute host home paths in shipped docs
 - Brand walls: archive product brands and textbook domains stay out
+
+## Remote
+
+Public product: [https://github.com/kfkudjoe/dataguard](https://github.com/kfkudjoe/dataguard)  
+Teaching KB (if any) stays **private** · never mirrored here.
 
 ## License
 
