@@ -458,7 +458,7 @@ def _add_profile_arg(p: argparse.ArgumentParser) -> None:
         "--profile",
         action="append",
         default=[],
-        help="compose profile: core|ops|maintenance (repeatable; core always on)",
+        help="compose profile: core|ops|maintenance|scale (repeatable; core always on)",
     )
 
 

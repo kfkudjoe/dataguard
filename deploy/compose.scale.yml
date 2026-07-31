@@ -1,0 +1,54 @@
+# Additive scale profile — local primary + async replica (NOT multi-AZ HA)
+# Use: docker compose -f deploy/compose.yml -f deploy/compose.scale.yml ...
+services:
+  mysql:
+    volumes:
+      - ../conf/scale/primary.cnf:/etc/mysql/conf.d/dataguard-scale-primary.cnf:ro
+    command:
+      - --server-id=1
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --bind-address=0.0.0.0
+
+  mysql-replica:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DATAGUARD_MYSQL_ROOT_PASSWORD:-dataguard_root}
+      MYSQL_DATABASE: ${DATAGUARD_MYSQL_DATABASE:-dg_campus_loan}
+    ports:
+      - "127.0.0.1:${DATAGUARD_REPLICA_HOST_PORT:-13307}:3306"
+    volumes:
+      - dg_mysql_replica_data:/var/lib/mysql
+      - ../conf/scale/replica.cnf:/etc/mysql/conf.d/dataguard-scale-replica.cnf:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "127.0.0.1",
+          "-uroot",
+          "-p${DATAGUARD_MYSQL_ROOT_PASSWORD:-dataguard_root}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+      start_period: 30s
+    command:
+      - --server-id=2
+      - --relay-log=relay-bin
+      - --read-only=ON
+      - --super-read-only=ON
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --log-bin=mysql-bin
+      - --skip-replica-start=ON
+
+volumes:
+  dg_mysql_replica_data:
