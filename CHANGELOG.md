@@ -4,6 +4,16 @@ All notable changes to **dataguard** are documented here.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-07-31
+
+### MVP3 — ops/maintenance profiles · slowlog · backup · online-ddl · config-ops
+
+- Profiles ops + maintenance (`feature/011` · `feature/012`)
+- Cases slowlog-diag · backup-logical · online-ddl · config-ops-surface (013–016)
+- CLI `--profile` · `backup` · registry profiles field
+- Tags: `dataguard-mvp3` · `v0.3.0` · features 001–016 retained
+
+
 ## [0.2.0] - 2026-07-31
 
 ### MVP2 — registry · index-explain · isolation-rr
