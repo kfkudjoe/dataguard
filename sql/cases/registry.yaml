@@ -16,3 +16,7 @@ cases:
     database: dg_verify_ri
     intent: FK integrity · orphan refuse
     depends_on: []
+  case-index-explain:
+    database: dg_index_explain
+    intent: index + EXPLAIN key used
+    depends_on: []
