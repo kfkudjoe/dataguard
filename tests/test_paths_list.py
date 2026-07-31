@@ -20,10 +20,7 @@ def test_case_database_campus():
 def test_list_case_ids_when_present():
     root = repo_root(Path(__file__).resolve())
     cases = list_case_ids(root)
-    # may be empty until feature/004; if present, campus-loan is first case
-    assert isinstance(cases, list)
-    if cases:
-        assert "case-campus-loan" in cases
+    assert "case-campus-loan" in cases
 
 
 def test_list_sql_files_ordering(tmp_path: Path):
