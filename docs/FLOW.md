@@ -11,7 +11,7 @@ Integration: **`main` only**. Work: **`feature/NNN-<slug>`**. **Never delete** `
 | 2 | 008–010 | `OK: dataguard-mvp2` |
 | 3 | 011–016 | `OK: dataguard-mvp3` |
 
-## MVP4 (retained)
+## MVP4 (retained · done)
 
 | NNN | Branch | Stage |
 |----:|--------|-------|
