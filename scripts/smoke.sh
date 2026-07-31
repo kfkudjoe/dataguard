@@ -5,9 +5,7 @@ cd "$ROOT"
 IMAGE="mysql:8.0"
 COMPOSE_FILE="${DATAGUARD_COMPOSE_FILE:-$ROOT/deploy/compose.yml}"
 
-if find . -name '*.pdf' 2>/dev/null | grep -q .; then
-  echo "FAIL: PDF found" >&2; exit 1
-fi
+if find . -name '*.pdf' 2>/dev/null | grep -q .; then echo "FAIL: PDF" >&2; exit 1; fi
 if grep -RInE 'nullbane|SE-007|DreamHome' --exclude-dir=.git --exclude-dir=.venv \
   --exclude-dir='*.egg-info' --exclude='smoke.sh' --exclude='*.pyc' . 2>/dev/null | grep -q .; then
   echo "FAIL: banned string" >&2; exit 1
@@ -28,9 +26,9 @@ dataguard doctor
 
 run_case() {
   local case_id="$1"
-  docker compose -f "$COMPOSE_FILE" -p "dg-${case_id}" down -v --remove-orphans >/dev/null 2>&1 || true
-  # also tear with ops/maint files if present
   dataguard destroy --case "$case_id" >/dev/null 2>&1 || true
+  docker compose -f "$COMPOSE_FILE" -f "$ROOT/deploy/compose.scale.yml" \
+    -p "dg-${case_id}" down -v --remove-orphans >/dev/null 2>&1 || true
   dataguard list | grep -qx "$case_id"
   dataguard up --case "$case_id"
   dataguard migrate --case "$case_id"
@@ -42,15 +40,14 @@ run_case() {
   fi
 }
 
-# representative MVP0/1 + all MVP2 + all MVP3
+# MVP4 smoke set: floors + scale cases + partition + star
 for c in \
   case-campus-loan \
-  case-index-explain \
-  case-isolation-rr \
   case-slowlog-diag \
-  case-backup-logical \
-  case-online-ddl \
-  case-config-ops-surface
+  case-replica-async \
+  case-read-split \
+  case-partition-range \
+  case-star-orders
 do
   if dataguard list | grep -qx "$c"; then
     run_case "$c"
@@ -58,18 +55,16 @@ do
 done
 
 VER=$(python3 -c "from dataguard import __version__; print(__version__)")
-if [[ "$VER" == "0.3.0" ]]; then
-  test -f conf/ops/my.cnf && test -f conf/maintenance/my.cnf
-  test -f deploy/compose.ops.yml && test -f deploy/compose.maintenance.yml
-  for c in case-slowlog-diag case-backup-logical case-online-ddl case-config-ops-surface; do
+if [[ "$VER" == "0.4.0" ]]; then
+  test -f conf/scale/primary.cnf && test -f conf/scale/replica.cnf
+  test -f deploy/compose.scale.yml
+  for c in case-replica-async case-read-split case-partition-range case-star-orders; do
     dataguard list | grep -qx "$c"
   done
   dataguard doctor | grep -q 'doctor: OK'
-  echo "OK: dataguard-mvp3"
-elif [[ "$VER" == "0.2.0" ]]; then
-  echo "OK: dataguard-mvp2"
-elif [[ "$VER" == "0.1.0" ]]; then
-  echo "OK: dataguard-mvp1"
-else
-  echo "OK: dataguard-mvp0"
+  echo "OK: dataguard-mvp4"
+elif [[ "$VER" == "0.3.0" ]]; then echo "OK: dataguard-mvp3"
+elif [[ "$VER" == "0.2.0" ]]; then echo "OK: dataguard-mvp2"
+elif [[ "$VER" == "0.1.0" ]]; then echo "OK: dataguard-mvp1"
+else echo "OK: dataguard-mvp0"
 fi

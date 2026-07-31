@@ -4,6 +4,16 @@ All notable changes to **dataguard** are documented here.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-07-31
+
+### MVP4 — scale profile · replica · read-split · partition · star
+
+- Profile scale local primary+replica (`feature/017-profile-scale`)
+- Cases replica-async · read-split · partition-range · star-orders (018–021)
+- Tags: `dataguard-mvp4` · `v0.4.0` · features 001–021 retained
+- Local learning only — not multi-AZ HA
+
+
 ## [0.3.0] - 2026-07-31
 
 ### MVP3 — ops/maintenance profiles · slowlog · backup · online-ddl · config-ops
