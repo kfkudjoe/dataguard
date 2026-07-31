@@ -9,7 +9,7 @@ source, integrity, ops, maintenance, and scale literacy — not multi-AZ marketi
 |--|--|
 | Brand | `dataguard` |
 | Stack | Python · SQL-as-source · Compose `mysql:8.0` · loopback |
-| MVP0 pin | `OK: dataguard-mvp0` |
+| Pin | `OK: dataguard-mvp1` |
 | Integration | `main` only · `feature/NNN-<slug>` retained forever |
 
 ## Quick start (MVP0)
@@ -28,7 +28,7 @@ dataguard migrate --case case-campus-loan
 ./scripts/smoke.sh
 ```
 
-Expect final smoke line: `OK: dataguard-mvp0`.
+Expect final smoke line: `OK: dataguard-mvp1`.
 
 ## Defaults
 
@@ -47,8 +47,11 @@ Expect final smoke line: `OK: dataguard-mvp0`.
 | `dataguard list` | list case ids under `sql/cases/` |
 | `dataguard up --case ID` | bring core MySQL healthy |
 | `dataguard migrate --case ID` | apply ordered `migrations/*.sql` |
+| `dataguard seed --case ID` | apply ordered `seeds/*.sql` |
+| `dataguard verify --case ID` | run `verify/*.sql` probes |
+| `dataguard destroy --case ID` | compose down -v |
 
-Seed / verify / destroy land in later MVPs.
+Multi-case registry / doctor land in later MVPs.
 
 ## SQL-as-source
 
