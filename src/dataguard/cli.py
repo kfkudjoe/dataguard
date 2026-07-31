@@ -1,4 +1,4 @@
-"""dataguard CLI — list · up · migrate · seed · verify · destroy (MVP1)."""
+"""dataguard CLI — list · up · migrate · seed · verify · destroy · doctor (MVP2)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from dataguard import __version__
 from dataguard import apply as apply_mod
 from dataguard import compose as compose_mod
 from dataguard import paths as paths_mod
+from dataguard import registry as registry_mod
 
 
 def _root_from_args(args: argparse.Namespace) -> Path:
@@ -37,12 +38,43 @@ def _ensure_up(root: Path, case_id: str, database: str) -> None:
 
 def cmd_list(args: argparse.Namespace) -> int:
     root = _root_from_args(args)
-    cases = paths_mod.list_case_ids(root)
-    if not cases:
+    verbose = getattr(args, "verbose", False)
+    meta = registry_mod.load_registry(root)
+    disk = paths_mod.list_case_ids(root)
+    if not disk and not meta:
         print("no cases under sql/cases/")
         return 0
-    for c in cases:
-        print(c)
+    if not verbose:
+        for c in disk:
+            print(c)
+        return 0
+    # verbose: registry table
+    for case_id in sorted(set(disk) | set(meta.keys())):
+        m = meta.get(case_id)
+        db = m.database if m else paths_mod.case_database(case_id, root)
+        on = "disk" if case_id in disk else "registry-only"
+        deps = ",".join(m.depends_on) if m and m.depends_on else "-"
+        intent = (m.intent if m else "")[:48]
+        print(f"{case_id}\tdb={db}\t{on}\tdeps={deps}\t{intent}")
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    root = _root_from_args(args)
+    problems = registry_mod.doctor(root)
+    meta = registry_mod.load_registry(root)
+    on_disk = sum(1 for m in meta.values() if m.on_disk)
+    print(f"doctor: cases_on_disk={on_disk} registry_entries={len(meta)}")
+    if problems:
+        for p in problems:
+            print(f"PROBLEM: {p}")
+        # image missing alone is soft if only that (exit 0 for structure OK?)
+        hard = [p for p in problems if "mysql:8.0 not present" not in p]
+        if hard:
+            return 1
+        print("doctor: WARN image missing (offline)")
+        return 0
+    print("doctor: OK")
     return 0
 
 
@@ -185,7 +217,16 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command")
 
     p_list = sub.add_parser("list", help="list case ids under sql/cases/")
+    p_list.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="show registry metadata (db, deps, intent)",
+    )
     p_list.set_defaults(func=cmd_list)
+
+    p_doc = sub.add_parser("doctor", help="multi-case registry + environment health")
+    p_doc.set_defaults(func=cmd_doctor)
 
     p_up = sub.add_parser("up", help="bring core MySQL healthy for a case")
     p_up.add_argument("--case", required=True, help="case id")

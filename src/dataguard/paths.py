@@ -9,6 +9,8 @@ CASE_DATABASES: dict[str, str] = {
     "case-campus-loan": "dg_campus_loan",
     "case-roles-leastpriv": "dg_roles_leastpriv",
     "case-verify-ri": "dg_verify_ri",
+    "case-index-explain": "dg_index_explain",
+    "case-isolation-rr": "dg_isolation_rr",
 }
 
 
@@ -47,10 +49,16 @@ def case_dir(case_id: str, root: Path | None = None) -> Path:
     return path
 
 
-def case_database(case_id: str) -> str:
+def case_database(case_id: str, root: Path | None = None) -> str:
+    # Prefer registry.yaml when present (MVP2 multi-case)
+    try:
+        from dataguard.registry import resolve_database
+
+        return resolve_database(case_id, root)
+    except Exception:
+        pass
     if case_id in CASE_DATABASES:
         return CASE_DATABASES[case_id]
-    # deterministic fallback for future cases
     safe = case_id.replace("-", "_")
     if not safe.startswith("dg_"):
         safe = f"dg_{safe}"

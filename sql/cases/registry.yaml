@@ -1,0 +1,18 @@
+# dataguard multi-case registry (MVP2)
+# Filesystem under sql/cases/<id>/ remains discovery SoT.
+# This file adds metadata: database map, optional soft deps, intent.
+
+version: 1
+cases:
+  case-campus-loan:
+    database: dg_campus_loan
+    intent: migrate lifecycle · Title/Copy/Loan synthetic
+    depends_on: []
+  case-roles-leastpriv:
+    database: dg_roles_leastpriv
+    intent: least-privilege · reader write refuse
+    depends_on: []
+  case-verify-ri:
+    database: dg_verify_ri
+    intent: FK integrity · orphan refuse
+    depends_on: []
