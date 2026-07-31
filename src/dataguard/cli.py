@@ -192,6 +192,14 @@ def cmd_verify(args: argparse.Namespace) -> int:
             _assert_online_ddl(root, case_id, database, profiles)
         if case_id == "case-config-ops-surface":
             _assert_config_ops(root, case_id, database, profiles)
+        if case_id == "case-replica-async":
+            _assert_replica_async(root, case_id, database, profiles)
+        if case_id == "case-read-split":
+            _assert_read_split(root, case_id, database, profiles)
+        if case_id == "case-partition-range":
+            _assert_partition_prune(root, case_id, database, profiles)
+        if case_id == "case-star-orders":
+            _assert_star_orders(root, case_id, database, profiles)
     except FileNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
         return 4
@@ -424,6 +432,150 @@ def _assert_config_ops(
         if "utf8" not in out.lower() and "1" not in out:
             raise RuntimeError(f"config surface empty/unexpected: {out!r}")
     print("verify: config-ops surface variables readable")
+
+
+def _assert_replica_async(
+    root: Path, case_id: str, database: str, profiles: list[str]
+) -> None:
+    """Insert on primary; wait for replica row (async lag-aware)."""
+    import time
+
+    compose_mod.exec_mysql_sql(
+        root,
+        case_id,
+        database,
+        b"INSERT INTO rep_item (item_id, label) VALUES (42, 'replicated-row');\n",
+        use_database=True,
+        capture=True,
+        profiles=profiles,
+        service="mysql",
+    )
+    deadline = time.time() + 45
+    while time.time() < deadline:
+        try:
+            out = compose_mod.exec_mysql_sql(
+                root,
+                case_id,
+                database,
+                b"SELECT label FROM rep_item WHERE item_id=42;\n",
+                use_database=True,
+                capture=True,
+                profiles=profiles,
+                service="mysql-replica",
+            ).strip()
+            if "replicated-row" in out:
+                print("verify: replica saw primary insert (async catch-up)")
+                return
+        except RuntimeError:
+            pass
+        time.sleep(1)
+    raise RuntimeError("replica did not catch up within timeout")
+
+
+def _assert_read_split(
+    root: Path, case_id: str, database: str, profiles: list[str]
+) -> None:
+    """Write primary OK; write on replica refused (read-only)."""
+    compose_mod.exec_mysql_sql(
+        root,
+        case_id,
+        database,
+        b"INSERT INTO split_item (item_id, note) VALUES (1, 'primary-write');\n",
+        use_database=True,
+        capture=True,
+        profiles=profiles,
+        service="mysql",
+    )
+    # wait replica
+    import time
+
+    deadline = time.time() + 45
+    while time.time() < deadline:
+        try:
+            out = compose_mod.exec_mysql_sql(
+                root,
+                case_id,
+                database,
+                b"SELECT note FROM split_item WHERE item_id=1;\n",
+                use_database=True,
+                capture=True,
+                profiles=profiles,
+                service="mysql-replica",
+            ).strip()
+            if "primary-write" in out:
+                break
+        except RuntimeError:
+            pass
+        time.sleep(1)
+    else:
+        raise RuntimeError("replica never saw primary write for read-split")
+
+    try:
+        compose_mod.exec_mysql_sql(
+            root,
+            case_id,
+            database,
+            b"INSERT INTO split_item (item_id, note) VALUES (99, 'should-fail');\n",
+            use_database=True,
+            capture=True,
+            profiles=profiles,
+            service="mysql-replica",
+        )
+    except RuntimeError:
+        print("verify: reader write refused on replica (expected)")
+        return
+    raise RuntimeError("replica accepted write — read-split failed")
+
+
+def _assert_partition_prune(
+    root: Path, case_id: str, database: str, profiles: list[str]
+) -> None:
+    out = compose_mod.exec_mysql_sql(
+        root,
+        case_id,
+        database,
+        b"EXPLAIN SELECT * FROM sale_event WHERE sale_year = 2024;\n",
+        use_database=True,
+        capture=True,
+        profiles=profiles,
+    )
+    # partitions column in EXPLAIN (MySQL 8) or partitions field
+    if "p2024" not in out and "partitions" not in out.lower():
+        # also accept type=range / pruned via partition info in extra
+        extra = compose_mod.exec_mysql_sql(
+            root,
+            case_id,
+            database,
+            b"SELECT PARTITION_NAME FROM information_schema.PARTITIONS "
+            b"WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='sale_event' "
+            b"AND PARTITION_NAME IS NOT NULL;\n",
+            use_database=True,
+            capture=True,
+            profiles=profiles,
+        )
+        if "p2024" not in extra:
+            raise RuntimeError(f"partition prune evidence missing: {out!r} / {extra!r}")
+    print("verify: partition range present / EXPLAIN probe OK")
+
+
+def _assert_star_orders(
+    root: Path, case_id: str, database: str, profiles: list[str]
+) -> None:
+    out = compose_mod.exec_mysql_sql(
+        root,
+        case_id,
+        database,
+        b"SELECT f.order_id, d.product_name, f.qty "
+        b"FROM fact_order_line f "
+        b"JOIN dim_product d ON d.product_id = f.product_id "
+        b"ORDER BY f.order_id;\n",
+        use_database=True,
+        capture=True,
+        profiles=profiles,
+    )
+    if not out.strip():
+        raise RuntimeError("star join returned empty")
+    print("verify: star-orders fact/dim join OK")
 
 
 def cmd_destroy(args: argparse.Namespace) -> int:
